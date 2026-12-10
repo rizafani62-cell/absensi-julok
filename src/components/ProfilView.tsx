@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import {
+  AtSign,
   Camera,
   ChevronRight,
   Fingerprint,
@@ -24,6 +25,7 @@ interface ProfilViewProps {
     schoolName?: string;
     biometricEnabled?: boolean;
   }) => Promise<void>;
+  onChangePassword: (currentPassword: string, newPassword: string) => Promise<void>;
   onSignOut: () => Promise<void>;
 }
 
@@ -33,10 +35,12 @@ export function ProfilView({
   onBack,
   onOpenNotifications,
   onUpdateProfile,
+  onChangePassword,
   onSignOut,
 }: ProfilViewProps) {
   const displayName = profile?.displayName || 'Desi Muliana';
   const email = profile?.email || 'desimuliana@gmail.com';
+  const username = profile?.username;
   const phone = profile?.phone || '';
   const schoolName = profile?.schoolName || 'SMA Negeri 1 Julok';
   const biometricEnabled = profile?.biometricEnabled ?? false;
@@ -48,6 +52,14 @@ export function ProfilView({
   const [phoneInput, setPhoneInput] = useState(phone);
   const [schoolInput, setSchoolInput] = useState(schoolName);
   const [saving, setSaving] = useState(false);
+
+  const [currentPwd, setCurrentPwd] = useState('');
+  const [newPwd, setNewPwd] = useState('');
+  const [confirmPwd, setConfirmPwd] = useState('');
+  const [pwdMessage, setPwdMessage] = useState<{
+    type: 'error' | 'success';
+    text: string;
+  } | null>(null);
 
   const openEdit = () => {
     setNameInput(displayName);
@@ -114,6 +126,18 @@ export function ProfilView({
             Kontak &amp; Akun
           </h2>
           <div className="bg-white rounded-[22px] shadow-[0_4px_16px_rgba(15,23,42,0.04)] border border-slate-100 divide-y divide-slate-100">
+            {username && (
+              <div className="flex items-center justify-between gap-4 px-5 py-4">
+                <div className="flex items-center gap-3.5 text-slate-600 shrink-0">
+                  <AtSign className="w-5 h-5 text-slate-500" />
+                  <span className="text-sm font-medium">Username</span>
+                </div>
+                <span className="text-sm font-bold text-slate-900 text-right font-mono">
+                  @{username}
+                </span>
+              </div>
+            )}
+
             <div className="flex items-center justify-between gap-4 px-5 py-4">
               <div className="flex items-center gap-3.5 text-slate-600 shrink-0">
                 <Mail className="w-5 h-5 text-slate-500" />
@@ -282,41 +306,158 @@ export function ProfilView({
         </div>
       )}
 
-      {/* Password Info Modal */}
+      {/* Password Modal */}
       {passwordModalOpen && (
         <div
           className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-6"
           role="dialog"
           aria-modal="true"
-          aria-label="Informasi Ganti Password"
+          aria-label="Ganti Password"
         >
-          <div className="bg-white w-full max-w-md rounded-t-3xl sm:rounded-3xl p-6 space-y-4 shadow-2xl">
-            <div className="flex items-center justify-between">
-              <h3 className="text-base font-bold text-slate-900">
-                Keamanan Akun Google
-              </h3>
+          {profile?.authMode === 'username' ? (
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                setPwdMessage(null);
+                if (newPwd !== confirmPwd) {
+                  setPwdMessage({
+                    type: 'error',
+                    text: 'Konfirmasi password baru tidak cocok.',
+                  });
+                  return;
+                }
+                setSaving(true);
+                try {
+                  await onChangePassword(currentPwd, newPwd);
+                  setCurrentPwd('');
+                  setNewPwd('');
+                  setConfirmPwd('');
+                  setPwdMessage({
+                    type: 'success',
+                    text: 'Password berhasil diperbarui.',
+                  });
+                } catch (err) {
+                  setPwdMessage({
+                    type: 'error',
+                    text:
+                      err instanceof Error
+                        ? err.message
+                        : 'Gagal mengganti password.',
+                  });
+                } finally {
+                  setSaving(false);
+                }
+              }}
+              className="bg-white w-full max-w-md rounded-t-3xl sm:rounded-3xl p-6 space-y-4 shadow-2xl"
+            >
+              <div className="flex items-center justify-between">
+                <h3 className="text-base font-bold text-slate-900">
+                  Ganti Password
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPasswordModalOpen(false);
+                    setPwdMessage(null);
+                  }}
+                  className="w-9 h-9 rounded-xl text-slate-500 hover:bg-slate-100 flex items-center justify-center cursor-pointer"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              <div className="space-y-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">
+                    Password Saat Ini
+                  </label>
+                  <input
+                    type="password"
+                    value={currentPwd}
+                    onChange={(e) => setCurrentPwd(e.target.value)}
+                    required
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-[#1E46B8]/30"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">
+                    Password Baru
+                  </label>
+                  <input
+                    type="password"
+                    value={newPwd}
+                    onChange={(e) => setNewPwd(e.target.value)}
+                    minLength={6}
+                    maxLength={128}
+                    required
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-[#1E46B8]/30"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">
+                    Konfirmasi Password Baru
+                  </label>
+                  <input
+                    type="password"
+                    value={confirmPwd}
+                    onChange={(e) => setConfirmPwd(e.target.value)}
+                    minLength={6}
+                    maxLength={128}
+                    required
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-[#1E46B8]/30"
+                  />
+                </div>
+              </div>
+
+              {pwdMessage && (
+                <div
+                  className={`p-3 rounded-xl text-xs font-semibold ${
+                    pwdMessage.type === 'success'
+                      ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                      : 'bg-red-50 text-red-700 border border-red-200'
+                  }`}
+                >
+                  {pwdMessage.text}
+                </div>
+              )}
+
+              <button
+                type="submit"
+                disabled={saving}
+                className="w-full min-h-[46px] rounded-xl bg-[#1E46B8] text-white text-sm font-semibold hover:bg-[#193A9C] transition-colors cursor-pointer"
+              >
+                {saving ? 'Menyimpan...' : 'Simpan Password Baru'}
+              </button>
+            </form>
+          ) : (
+            <div className="bg-white w-full max-w-md rounded-t-3xl sm:rounded-3xl p-6 space-y-4 shadow-2xl">
+              <div className="flex items-center justify-between">
+                <h3 className="text-base font-bold text-slate-900">
+                  Keamanan Akun Google
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setPasswordModalOpen(false)}
+                  className="w-9 h-9 rounded-xl text-slate-500 hover:bg-slate-100 flex items-center justify-center cursor-pointer"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+              <p className="text-sm text-slate-600 leading-relaxed">
+                Akun Absensi SMAN 1 Julok Anda terhubung menggunakan autentikasi Google (
+                <span className="font-semibold text-slate-900">{email}</span>).
+                Perubahan kata sandi dan verifikasi dua langkah dikelola langsung
+                melalui pengaturan keamanan Akun Google Anda.
+              </p>
               <button
                 type="button"
                 onClick={() => setPasswordModalOpen(false)}
-                className="w-9 h-9 rounded-xl text-slate-500 hover:bg-slate-100 flex items-center justify-center cursor-pointer"
+                className="w-full min-h-[44px] rounded-xl bg-[#1E46B8] text-white text-sm font-semibold cursor-pointer"
               >
-                <X className="w-5 h-5" />
+                Mengerti
               </button>
             </div>
-            <p className="text-sm text-slate-600 leading-relaxed">
-              Akun Absensi SMAN 1 Julok Anda terhubung menggunakan autentikasi Google (
-              <span className="font-semibold text-slate-900">{email}</span>).
-              Perubahan kata sandi dan verifikasi dua langkah dikelola langsung
-              melalui pengaturan keamanan Akun Google Anda.
-            </p>
-            <button
-              type="button"
-              onClick={() => setPasswordModalOpen(false)}
-              className="w-full min-h-[44px] rounded-xl bg-[#1E46B8] text-white text-sm font-semibold cursor-pointer"
-            >
-              Mengerti
-            </button>
-          </div>
+          )}
         </div>
       )}
     </div>

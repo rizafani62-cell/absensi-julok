@@ -4,6 +4,8 @@ export type AppRoute = 'home' | 'riwayat' | 'mengajar' | 'qr-siswa' | 'profil';
 
 export interface UserProfile {
   uid: string;
+  username?: string;
+  authMode?: 'username' | 'google';
   displayName: string;
   email: string;
   phone: string;
@@ -13,8 +15,8 @@ export interface UserProfile {
   schoolLat: number;
   schoolLng: number;
   radiusMeters: number;
-  createdAt: Timestamp;
-  updatedAt: Timestamp;
+  createdAt: Timestamp | string;
+  updatedAt: Timestamp | string;
 }
 
 export type AttendanceStatus = 'Hadir' | 'Izin' | 'Sakit';

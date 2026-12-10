@@ -33,7 +33,7 @@ import type {
 import { useAuth } from '../context/AuthContext';
 
 export function useAttendanceData() {
-  const { user, authReady } = useAuth();
+  const { user, authReady, authMode, usernameToken } = useAuth();
   const uid = user?.uid;
 
   const [attendanceRecords, setAttendanceRecords] = useState<AttendanceRecord[]>([]);
@@ -48,7 +48,39 @@ export function useAttendanceData() {
     setRefreshTick((t) => t + 1);
   }, []);
 
+  const fetchServerBootstrap = useCallback(async () => {
+    if (!usernameToken) return;
+    setLoading(true);
+    try {
+      const res = await fetch('/api/data/bootstrap', {
+        headers: {
+          Authorization: `Bearer ${usernameToken}`,
+        },
+      });
+      if (!res.ok) return;
+      const payload = (await res.json()) as {
+        attendanceRecords: AttendanceRecord[];
+        schedules: TeachingSchedule[];
+        students: Student[];
+        studentAttendances: StudentAttendance[];
+        notifications: AppNotification[];
+      };
+      setAttendanceRecords(payload.attendanceRecords || []);
+      setSchedules(payload.schedules || []);
+      setStudents(payload.students || []);
+      setStudentAttendances(payload.studentAttendances || []);
+      setNotifications(payload.notifications || []);
+    } finally {
+      setLoading(false);
+    }
+  }, [usernameToken]);
+
   useEffect(() => {
+    if (authMode === 'username' && usernameToken) {
+      void fetchServerBootstrap();
+      return;
+    }
+
     if (!authReady || !uid) {
       setAttendanceRecords([]);
       setSchedules([]);
@@ -62,7 +94,6 @@ export function useAttendanceData() {
     setLoading(true);
     const unsubs: Array<() => void> = [];
 
-    // 1. Attendance Records
     const attQ = query(
       collection(db, 'attendanceRecords'),
       where('uid', '==', uid),
@@ -84,7 +115,6 @@ export function useAttendanceData() {
       )
     );
 
-    // 2. Teaching Schedules
     const schedQ = query(
       collection(db, 'teachingSchedules'),
       where('uid', '==', uid),
@@ -105,7 +135,6 @@ export function useAttendanceData() {
       )
     );
 
-    // 3. Students Roster
     const stuQ = query(
       collection(db, 'students'),
       where('ownerId', '==', uid),
@@ -126,7 +155,6 @@ export function useAttendanceData() {
       )
     );
 
-    // 4. Student Attendances
     const stuAttQ = query(
       collection(db, 'studentAttendances'),
       where('recordedBy', '==', uid),
@@ -150,7 +178,6 @@ export function useAttendanceData() {
       )
     );
 
-    // 5. Notifications
     const notifQ = query(
       collection(db, 'notifications'),
       where('uid', '==', uid),
@@ -165,8 +192,14 @@ export function useAttendanceData() {
             ...(d.data() as Omit<AppNotification, 'id'>),
           }));
           items.sort((a, b) => {
-            const ta = a.createdAt?.toMillis?.() ?? 0;
-            const tb = b.createdAt?.toMillis?.() ?? 0;
+            const ta =
+              typeof a.createdAt === 'string'
+                ? Date.parse(a.createdAt)
+                : a.createdAt?.toMillis?.() ?? 0;
+            const tb =
+              typeof b.createdAt === 'string'
+                ? Date.parse(b.createdAt)
+                : b.createdAt?.toMillis?.() ?? 0;
             return tb - ta;
           });
           setNotifications(items);
@@ -178,7 +211,31 @@ export function useAttendanceData() {
     return () => {
       unsubs.forEach((fn) => fn());
     };
-  }, [authReady, uid, refreshTick]);
+  }, [authReady, authMode, usernameToken, uid, refreshTick, fetchServerBootstrap]);
+
+  const apiRequest = async <T = unknown>(
+    url: string,
+    method: 'POST' | 'PATCH' | 'DELETE',
+    body?: unknown
+  ): Promise<T> => {
+    if (!usernameToken) {
+      throw new Error('Sesi username tidak aktif.');
+    }
+    const res = await fetch(url, {
+      method,
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${usernameToken}`,
+      },
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    });
+    const data = (await res.json()) as T & { error?: string };
+    if (!res.ok) {
+      throw new Error(data.error || 'Permintaan gagal diproses.');
+    }
+    await fetchServerBootstrap();
+    return data;
+  };
 
   const createNotification = async (
     title: string,
@@ -204,6 +261,13 @@ export function useAttendanceData() {
   const todayRecord = attendanceRecords.find((r) => r.date === todayDate) ?? null;
 
   const checkInToday = async (locationLabel: string, distanceMeters: number) => {
+    if (authMode === 'username') {
+      await apiRequest('/api/data/attendance/check-in', 'POST', {
+        locationLabel,
+        distanceMeters,
+      });
+      return;
+    }
     if (!uid) return;
     const now = new Date();
     const date = getTodayDateStr(now);
@@ -237,6 +301,10 @@ export function useAttendanceData() {
   };
 
   const checkOutToday = async () => {
+    if (authMode === 'username') {
+      await apiRequest('/api/data/attendance/check-out', 'POST');
+      return;
+    }
     if (!uid || !todayRecord) return;
     const checkOutTime = getTimeStr(new Date());
     const path = `attendanceRecords/${todayRecord.id}`;
@@ -260,6 +328,10 @@ export function useAttendanceData() {
     status: Exclude<AttendanceStatus, 'Hadir'>,
     note: string
   ) => {
+    if (authMode === 'username') {
+      await apiRequest('/api/data/attendance/leave', 'POST', { date, status, note });
+      return;
+    }
     if (!uid) return;
     const monthKey = date.slice(0, 7);
     const docId = `${uid}_${date}`;
@@ -307,6 +379,13 @@ export function useAttendanceData() {
     topic: string;
     date?: string;
   }) => {
+    if (authMode === 'username') {
+      await apiRequest('/api/data/schedules', 'POST', {
+        ...input,
+        date: input.date || todayDate,
+      });
+      return;
+    }
     if (!uid) return;
     try {
       await addDoc(collection(db, 'teachingSchedules'), {
@@ -328,6 +407,10 @@ export function useAttendanceData() {
   };
 
   const seedSampleSchedules = async () => {
+    if (authMode === 'username') {
+      await apiRequest('/api/data/schedules/seed', 'POST');
+      return;
+    }
     if (!uid) return;
     const sample = [
       {
@@ -385,6 +468,12 @@ export function useAttendanceData() {
   };
 
   const startSchedule = async (scheduleId: string) => {
+    if (authMode === 'username') {
+      await apiRequest(`/api/data/schedules/${encodeURIComponent(scheduleId)}`, 'PATCH', {
+        action: 'start',
+      });
+      return;
+    }
     const path = `teachingSchedules/${scheduleId}`;
     try {
       await updateDoc(doc(db, 'teachingSchedules', scheduleId), {
@@ -397,6 +486,13 @@ export function useAttendanceData() {
   };
 
   const finishSchedule = async (scheduleId: string, topic: string) => {
+    if (authMode === 'username') {
+      await apiRequest(`/api/data/schedules/${encodeURIComponent(scheduleId)}`, 'PATCH', {
+        action: 'finish',
+        topic,
+      });
+      return;
+    }
     const path = `teachingSchedules/${scheduleId}`;
     try {
       await updateDoc(doc(db, 'teachingSchedules', scheduleId), {
@@ -410,6 +506,10 @@ export function useAttendanceData() {
   };
 
   const deleteSchedule = async (scheduleId: string) => {
+    if (authMode === 'username') {
+      await apiRequest(`/api/data/schedules/${encodeURIComponent(scheduleId)}`, 'DELETE');
+      return;
+    }
     const path = `teachingSchedules/${scheduleId}`;
     try {
       await deleteDoc(doc(db, 'teachingSchedules', scheduleId));
@@ -419,11 +519,19 @@ export function useAttendanceData() {
   };
 
   const addStudent = async (nisn: string, name: string, className: string) => {
-    if (!uid) return;
     const cleanNisn = nisn.trim();
     if (!isValidNisn(cleanNisn)) {
       throw new Error('NISN harus tepat 10 digit angka.');
     }
+    if (authMode === 'username') {
+      await apiRequest('/api/data/students', 'POST', {
+        nisn: cleanNisn,
+        name,
+        className,
+      });
+      return;
+    }
+    if (!uid) return;
     const docId = `${uid}_${cleanNisn}`;
     const path = `students/${docId}`;
     try {
@@ -441,6 +549,10 @@ export function useAttendanceData() {
   };
 
   const seedSampleStudents = async () => {
+    if (authMode === 'username') {
+      await apiRequest('/api/data/students/seed', 'POST');
+      return;
+    }
     if (!uid) return;
     const sample = [
       { nisn: '0084512390', name: 'Aulia Rahma', className: 'XI IPA 1' },
@@ -476,11 +588,23 @@ export function useAttendanceData() {
     piketMode: boolean;
     method: 'qr' | 'manual';
   }): Promise<{ studentName: string; className: string; alreadyRecorded: boolean }> => {
-    if (!uid) throw new Error('Belum masuk akun.');
     const cleanNisn = params.nisn.trim();
     if (!isValidNisn(cleanNisn)) {
       throw new Error('Format QR / NISN tidak valid. Gunakan 10 digit angka.');
     }
+
+    if (authMode === 'username') {
+      return apiRequest<{
+        studentName: string;
+        className: string;
+        alreadyRecorded: boolean;
+      }>('/api/data/student-attendances', 'POST', {
+        ...params,
+        nisn: cleanNisn,
+      });
+    }
+
+    if (!uid) throw new Error('Belum masuk akun.');
 
     const matchedStudent = students.find((s) => s.nisn === cleanNisn);
     const resolvedName = clampStr(
@@ -530,6 +654,13 @@ export function useAttendanceData() {
   };
 
   const deleteStudentAttendance = async (entryId: string) => {
+    if (authMode === 'username') {
+      await apiRequest(
+        `/api/data/student-attendances/${encodeURIComponent(entryId)}`,
+        'DELETE'
+      );
+      return;
+    }
     const path = `studentAttendances/${entryId}`;
     try {
       await deleteDoc(doc(db, 'studentAttendances', entryId));
@@ -539,6 +670,13 @@ export function useAttendanceData() {
   };
 
   const markNotificationRead = async (notifId: string) => {
+    if (authMode === 'username') {
+      await apiRequest(
+        `/api/data/notifications/${encodeURIComponent(notifId)}/read`,
+        'PATCH'
+      );
+      return;
+    }
     const path = `notifications/${notifId}`;
     try {
       await updateDoc(doc(db, 'notifications', notifId), {
@@ -550,6 +688,10 @@ export function useAttendanceData() {
   };
 
   const markAllNotificationsRead = async () => {
+    if (authMode === 'username') {
+      await apiRequest('/api/data/notifications/read-all', 'POST');
+      return;
+    }
     const unread = notifications.filter((n) => !n.read);
     if (unread.length === 0) return;
     try {

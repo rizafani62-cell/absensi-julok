@@ -16,10 +16,12 @@ function MainApp() {
   const {
     user,
     profile,
+    isAuthenticated,
     authReady,
     profileLoading,
     signOutUser,
     updateProfileFields,
+    changePassword,
   } = useAuth();
   const data = useAttendanceData();
   const [route, setRoute] = useState<AppRoute>('home');
@@ -34,7 +36,7 @@ function MainApp() {
     );
   }
 
-  if (!user) {
+  if (!isAuthenticated) {
     return <LoginScreen />;
   }
 
@@ -120,6 +122,7 @@ function MainApp() {
             onBack={() => setRoute('home')}
             onOpenNotifications={() => setNotifOpen(true)}
             onUpdateProfile={updateProfileFields}
+            onChangePassword={changePassword}
             onSignOut={signOutUser}
           />
         )}

@@ -25,9 +25,24 @@ import type { UserProfile } from '../types';
 interface AuthContextValue {
   user: User | null;
   profile: UserProfile | null;
+  authMode: 'username' | 'google' | null;
+  usernameToken: string | null;
+  isAuthenticated: boolean;
   authReady: boolean;
   profileLoading: boolean;
   authError: string | null;
+  clearAuthError: () => void;
+  signInWithUsername: (username: string, password: string) => Promise<boolean>;
+  registerWithUsername: (input: {
+    username: string;
+    password: string;
+    displayName: string;
+    schoolName: string;
+  }) => Promise<boolean>;
+  changePassword: (
+    currentPassword: string,
+    newPassword: string
+  ) => Promise<void>;
   signInWithGoogle: () => Promise<void>;
   signOutUser: () => Promise<void>;
   updateProfileFields: (fields: {
@@ -46,6 +61,7 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
+  const [usernameToken, setUsernameToken] = useState<string | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [profileLoading, setProfileLoading] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
@@ -54,8 +70,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const unsub = onAuthStateChanged(auth, (firebaseUser) => {
       setUser(firebaseUser);
       setAuthReady(true);
-      if (!firebaseUser) {
-        setProfile(null);
+      if (firebaseUser) {
+        setUsernameToken(null);
+      } else {
+        setProfile((prev) => (prev?.authMode === 'username' ? prev : null));
         setProfileLoading(false);
       }
     });
@@ -72,10 +90,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       userRef,
       async (snap) => {
         if (snap.exists()) {
-          setProfile(snap.data() as UserProfile);
+          setProfile({
+            ...(snap.data() as UserProfile),
+            authMode: 'google',
+          });
           setProfileLoading(false);
         } else {
-          // Initialize teacher profile on first sign-in
           try {
             const initialProfile = {
               uid: user.uid,
@@ -107,9 +127,97 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return unsub;
   }, [authReady, user]);
 
+  const signInWithUsername = async (
+    username: string,
+    password: string
+  ): Promise<boolean> => {
+    setAuthError(null);
+    try {
+      const res = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username, password }),
+      });
+      const data = (await res.json()) as {
+        token?: string;
+        profile?: UserProfile;
+        error?: string;
+      };
+      if (!res.ok || !data.token || !data.profile) {
+        setAuthError(data.error || 'Gagal masuk dengan username.');
+        return false;
+      }
+      if (user) {
+        await signOut(auth);
+      }
+      setUsernameToken(data.token);
+      setProfile({ ...data.profile, authMode: 'username' });
+      return true;
+    } catch {
+      setAuthError('Tidak dapat terhubung ke server autentikasi.');
+      return false;
+    }
+  };
+
+  const registerWithUsername = async (input: {
+    username: string;
+    password: string;
+    displayName: string;
+    schoolName: string;
+  }): Promise<boolean> => {
+    setAuthError(null);
+    try {
+      const res = await fetch('/api/auth/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(input),
+      });
+      const data = (await res.json()) as {
+        token?: string;
+        profile?: UserProfile;
+        error?: string;
+      };
+      if (!res.ok || !data.token || !data.profile) {
+        setAuthError(data.error || 'Gagal mendaftarkan username.');
+        return false;
+      }
+      if (user) {
+        await signOut(auth);
+      }
+      setUsernameToken(data.token);
+      setProfile({ ...data.profile, authMode: 'username' });
+      return true;
+    } catch {
+      setAuthError('Tidak dapat terhubung ke server autentikasi.');
+      return false;
+    }
+  };
+
+  const changePassword = async (
+    currentPassword: string,
+    newPassword: string
+  ) => {
+    if (!usernameToken) {
+      throw new Error('Perubahan password hanya tersedia untuk akun username.');
+    }
+    const res = await fetch('/api/auth/change-password', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${usernameToken}`,
+      },
+      body: JSON.stringify({ currentPassword, newPassword }),
+    });
+    const data = (await res.json()) as { error?: string };
+    if (!res.ok) {
+      throw new Error(data.error || 'Gagal mengganti password.');
+    }
+  };
+
   const signInWithGoogle = async () => {
     setAuthError(null);
     try {
+      setUsernameToken(null);
       await signInWithPopup(auth, googleProvider);
     } catch (err) {
       const msg =
@@ -121,13 +229,39 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   const signOutUser = async () => {
-    await signOut(auth);
+    setUsernameToken(null);
+    setProfile(null);
+    if (user) {
+      await signOut(auth);
+    }
   };
 
   const updateProfileFields: AuthContextValue['updateProfileFields'] = async (
     fields
   ) => {
-    if (!user || !profile) return;
+    if (!profile) return;
+
+    if (usernameToken) {
+      const res = await fetch('/api/auth/profile', {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${usernameToken}`,
+        },
+        body: JSON.stringify(fields),
+      });
+      const data = (await res.json()) as {
+        profile?: UserProfile;
+        error?: string;
+      };
+      if (!res.ok || !data.profile) {
+        throw new Error(data.error || 'Gagal memperbarui profil.');
+      }
+      setProfile({ ...data.profile, authMode: 'username' });
+      return;
+    }
+
+    if (!user) return;
     const userPath = `users/${user.uid}`;
     const userRef = doc(db, 'users', user.uid);
     const payload: Record<string, unknown> = {
@@ -152,7 +286,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       payload.schoolLng = Math.max(-180, Math.min(180, fields.schoolLng));
     }
     if (fields.radiusMeters !== undefined) {
-      payload.radiusMeters = Math.max(10, Math.min(50000, Math.round(fields.radiusMeters)));
+      payload.radiusMeters = Math.max(
+        10,
+        Math.min(50000, Math.round(fields.radiusMeters))
+      );
     }
     try {
       await updateDoc(userRef, payload);
@@ -161,14 +298,31 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
+  const authMode: 'username' | 'google' | null = usernameToken
+    ? 'username'
+    : user
+      ? 'google'
+      : null;
+
+  const isAuthenticated = Boolean(
+    user || (usernameToken && profile?.authMode === 'username')
+  );
+
   return (
     <AuthContext.Provider
       value={{
         user,
         profile,
+        authMode,
+        usernameToken,
+        isAuthenticated,
         authReady,
         profileLoading,
         authError,
+        clearAuthError: () => setAuthError(null),
+        signInWithUsername,
+        registerWithUsername,
+        changePassword,
         signInWithGoogle,
         signOutUser,
         updateProfileFields,
