@@ -1,0 +1,306 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Global Primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isEmailVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    // Entity Validation Blueprints
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll([
+          'uid', 'displayName', 'email', 'phone', 'schoolName',
+          'role', 'biometricEnabled', 'schoolLat', 'schoolLng',
+          'radiusMeters', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'displayName', 'email', 'phone', 'schoolName',
+          'role', 'biometricEnabled', 'schoolLat', 'schoolLng',
+          'radiusMeters', 'createdAt', 'updatedAt'
+        ])
+        && data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128
+        && data.uid == request.auth.uid && data.uid == userId
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 150
+        && data.phone is string && data.phone.size() <= 30
+        && data.schoolName is string && data.schoolName.size() >= 1 && data.schoolName.size() <= 120
+        && data.role == 'Guru'
+        && data.biometricEnabled is bool
+        && data.schoolLat is number && data.schoolLat >= -90 && data.schoolLat <= 90
+        && data.schoolLng is number && data.schoolLng >= -180 && data.schoolLng <= 180
+        && data.radiusMeters is number && data.radiusMeters >= 10 && data.radiusMeters <= 50000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAttendanceRecord(data) {
+      return data.keys().hasAll([
+          'uid', 'date', 'monthKey', 'status', 'checkInTime',
+          'checkOutTime', 'note', 'locationLabel', 'distanceMeters',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'date', 'monthKey', 'status', 'checkInTime',
+          'checkOutTime', 'note', 'locationLabel', 'distanceMeters',
+          'createdAt', 'updatedAt'
+        ])
+        && data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128
+        && data.uid == request.auth.uid
+        && data.date is string && data.date.size() == 10 && data.date.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.monthKey is string && data.monthKey.size() == 7 && data.monthKey.matches('^\\d{4}-\\d{2}$')
+        && data.status in ['Hadir', 'Izin', 'Sakit']
+        && data.checkInTime is string && data.checkInTime.size() <= 10
+        && data.checkOutTime is string && data.checkOutTime.size() <= 10
+        && data.note is string && data.note.size() <= 300
+        && data.locationLabel is string && data.locationLabel.size() <= 120
+        && data.distanceMeters is number && data.distanceMeters >= 0 && data.distanceMeters <= 20000000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTeachingSchedule(data) {
+      return data.keys().hasAll([
+          'uid', 'date', 'subject', 'className', 'room',
+          'startTime', 'endTime', 'status', 'topic',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'date', 'subject', 'className', 'room',
+          'startTime', 'endTime', 'status', 'topic',
+          'createdAt', 'updatedAt'
+        ])
+        && data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128
+        && data.uid == request.auth.uid
+        && data.date is string && data.date.size() == 10 && data.date.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 100
+        && data.className is string && data.className.size() >= 1 && data.className.size() <= 60
+        && data.room is string && data.room.size() <= 60
+        && data.startTime is string && data.startTime.size() >= 1 && data.startTime.size() <= 10
+        && data.endTime is string && data.endTime.size() >= 1 && data.endTime.size() <= 10
+        && data.status in ['terjadwal', 'proses', 'selesai']
+        && data.topic is string && data.topic.size() <= 200
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidStudent(data) {
+      return data.keys().hasAll([
+          'ownerId', 'nisn', 'name', 'className', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'nisn', 'name', 'className', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && data.ownerId == request.auth.uid
+        && data.nisn is string && data.nisn.size() == 10 && data.nisn.matches('^\\d{10}$')
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
+        && data.className is string && data.className.size() >= 1 && data.className.size() <= 60
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidStudentAttendance(data) {
+      return data.keys().hasAll([
+          'recordedBy', 'nisn', 'studentName', 'className', 'date',
+          'scanTime', 'status', 'piketMode', 'method', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'recordedBy', 'nisn', 'studentName', 'className', 'date',
+          'scanTime', 'status', 'piketMode', 'method', 'createdAt'
+        ])
+        && data.recordedBy is string && data.recordedBy.size() >= 1 && data.recordedBy.size() <= 128
+        && data.recordedBy == request.auth.uid
+        && data.nisn is string && data.nisn.size() == 10 && data.nisn.matches('^\\d{10}$')
+        && data.studentName is string && data.studentName.size() >= 1 && data.studentName.size() <= 100
+        && data.className is string && data.className.size() >= 1 && data.className.size() <= 60
+        && data.date is string && data.date.size() == 10 && data.date.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.scanTime is string && data.scanTime.size() >= 1 && data.scanTime.size() <= 10
+        && data.status in ['Hadir', 'Terlambat', 'Izin', 'Sakit']
+        && data.piketMode is bool
+        && data.method in ['qr', 'manual']
+        && data.createdAt is timestamp;
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll([
+          'uid', 'title', 'message', 'type', 'read', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'title', 'message', 'type', 'read', 'createdAt'
+        ])
+        && data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128
+        && data.uid == request.auth.uid
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+        && data.message is string && data.message.size() >= 1 && data.message.size() <= 300
+        && data.type in ['presensi', 'jadwal', 'siswa', 'info']
+        && data.read is bool
+        && data.createdAt is timestamp;
+    }
+
+    // Collection: /users/{userId}
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if isSignedIn() && existing().uid == request.auth.uid;
+      allow create: if isValidId(userId)
+        && isEmailVerified()
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isEmailVerified()
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().role == existing().role
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'phone', 'schoolName', 'updatedAt'])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['biometricEnabled', 'updatedAt'])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['schoolLat', 'schoolLng', 'radiusMeters', 'updatedAt'])
+        );
+      allow delete: if false;
+    }
+
+    // Collection: /attendanceRecords/{recordId}
+    match /attendanceRecords/{recordId} {
+      allow get: if isValidId(recordId) && isSignedIn() && existing().uid == request.auth.uid;
+      allow list: if isSignedIn() && existing().uid == request.auth.uid;
+      allow create: if isValidId(recordId)
+        && isEmailVerified()
+        && isValidAttendanceRecord(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(recordId)
+        && isEmailVerified()
+        && existing().uid == request.auth.uid
+        && isValidAttendanceRecord(incoming())
+        && incoming().uid == existing().uid
+        && incoming().date == existing().date
+        && incoming().monthKey == existing().monthKey
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['checkOutTime', 'updatedAt'])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['note', 'status', 'updatedAt'])
+        );
+      allow delete: if isValidId(recordId) && isEmailVerified() && existing().uid == request.auth.uid;
+    }
+
+    // Collection: /teachingSchedules/{scheduleId}
+    match /teachingSchedules/{scheduleId} {
+      allow get: if isValidId(scheduleId) && isSignedIn() && existing().uid == request.auth.uid;
+      allow list: if isSignedIn() && existing().uid == request.auth.uid;
+      allow create: if isValidId(scheduleId)
+        && isEmailVerified()
+        && isValidTeachingSchedule(incoming())
+        && incoming().status == 'terjadwal'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(scheduleId)
+        && isEmailVerified()
+        && existing().uid == request.auth.uid
+        && isValidTeachingSchedule(incoming())
+        && incoming().uid == existing().uid
+        && incoming().date == existing().date
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (
+            existing().status == 'terjadwal'
+            && incoming().status == 'proses'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+          || (
+            existing().status == 'proses'
+            && incoming().status == 'selesai'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'topic', 'updatedAt'])
+          )
+          || (
+            existing().status != 'selesai'
+            && incoming().status == existing().status
+            && incoming().diff(existing()).affectedKeys().hasOnly(['subject', 'className', 'room', 'startTime', 'endTime', 'topic', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(scheduleId) && isEmailVerified() && existing().uid == request.auth.uid;
+    }
+
+    // Collection: /students/{studentId}
+    match /students/{studentId} {
+      allow get: if isValidId(studentId) && isSignedIn() && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isValidId(studentId)
+        && isEmailVerified()
+        && isValidStudent(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(studentId)
+        && isEmailVerified()
+        && existing().ownerId == request.auth.uid
+        && isValidStudent(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['nisn', 'name', 'className', 'updatedAt']);
+      allow delete: if isValidId(studentId) && isEmailVerified() && existing().ownerId == request.auth.uid;
+    }
+
+    // Collection: /studentAttendances/{entryId}
+    match /studentAttendances/{entryId} {
+      allow get: if isValidId(entryId) && isSignedIn() && existing().recordedBy == request.auth.uid;
+      allow list: if isSignedIn() && existing().recordedBy == request.auth.uid;
+      allow create: if isValidId(entryId)
+        && isEmailVerified()
+        && isValidStudentAttendance(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(entryId) && isEmailVerified() && existing().recordedBy == request.auth.uid;
+    }
+
+    // Collection: /notifications/{notifId}
+    match /notifications/{notifId} {
+      allow get: if isValidId(notifId) && isSignedIn() && existing().uid == request.auth.uid;
+      allow list: if isSignedIn() && existing().uid == request.auth.uid;
+      allow create: if isValidId(notifId)
+        && isEmailVerified()
+        && isValidNotification(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if isValidId(notifId)
+        && isEmailVerified()
+        && existing().uid == request.auth.uid
+        && isValidNotification(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['read']);
+      allow delete: if isValidId(notifId) && isEmailVerified() && existing().uid == request.auth.uid;
+    }
+  }
+}
