@@ -229,12 +229,18 @@ export function useAttendanceData() {
       },
       body: body !== undefined ? JSON.stringify(body) : undefined,
     });
-    const data = (await res.json()) as T & { error?: string };
+    const text = await res.text();
+    let data: (T & { error?: string }) | null = null;
+    try {
+      data = JSON.parse(text) as T & { error?: string };
+    } catch {
+      throw new Error(`Respons server tidak valid (HTTP ${res.status}).`);
+    }
     if (!res.ok) {
-      throw new Error(data.error || 'Permintaan gagal diproses.');
+      throw new Error(data?.error || 'Permintaan gagal diproses.');
     }
     await fetchServerBootstrap();
-    return data;
+    return data as T;
   };
 
   const createNotification = async (

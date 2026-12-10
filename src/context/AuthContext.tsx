@@ -127,6 +127,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return unsub;
   }, [authReady, user]);
 
+  const safeJson = async <T,>(res: Response): Promise<T> => {
+    const text = await res.text();
+    try {
+      return JSON.parse(text) as T;
+    } catch {
+      throw new Error(
+        `Server mengembalikan respons tidak valid (HTTP ${res.status}). Pastikan endpoint /api aktif.`
+      );
+    }
+  };
+
   const signInWithUsername = async (
     username: string,
     password: string
@@ -138,11 +149,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ username, password }),
       });
-      const data = (await res.json()) as {
+      const data = await safeJson<{
         token?: string;
         profile?: UserProfile;
         error?: string;
-      };
+      }>(res);
       if (!res.ok || !data.token || !data.profile) {
         setAuthError(data.error || 'Gagal masuk dengan username.');
         return false;
@@ -153,8 +164,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setUsernameToken(data.token);
       setProfile({ ...data.profile, authMode: 'username' });
       return true;
-    } catch {
-      setAuthError('Tidak dapat terhubung ke server autentikasi.');
+    } catch (err) {
+      setAuthError(
+        err instanceof Error
+          ? err.message
+          : 'Tidak dapat terhubung ke server autentikasi.'
+      );
       return false;
     }
   };
@@ -172,11 +187,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(input),
       });
-      const data = (await res.json()) as {
+      const data = await safeJson<{
         token?: string;
         profile?: UserProfile;
         error?: string;
-      };
+      }>(res);
       if (!res.ok || !data.token || !data.profile) {
         setAuthError(data.error || 'Gagal mendaftarkan username.');
         return false;
@@ -187,8 +202,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setUsernameToken(data.token);
       setProfile({ ...data.profile, authMode: 'username' });
       return true;
-    } catch {
-      setAuthError('Tidak dapat terhubung ke server autentikasi.');
+    } catch (err) {
+      setAuthError(
+        err instanceof Error
+          ? err.message
+          : 'Tidak dapat terhubung ke server autentikasi.'
+      );
       return false;
     }
   };
@@ -208,7 +227,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       },
       body: JSON.stringify({ currentPassword, newPassword }),
     });
-    const data = (await res.json()) as { error?: string };
+    const data = await safeJson<{ error?: string }>(res);
     if (!res.ok) {
       throw new Error(data.error || 'Gagal mengganti password.');
     }
@@ -250,10 +269,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         },
         body: JSON.stringify(fields),
       });
-      const data = (await res.json()) as {
+      const data = await safeJson<{
         profile?: UserProfile;
         error?: string;
-      };
+      }>(res);
       if (!res.ok || !data.profile) {
         throw new Error(data.error || 'Gagal memperbarui profil.');
       }
