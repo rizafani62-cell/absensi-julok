@@ -100,6 +100,26 @@ interface StoredNotification {
   createdAt: string;
 }
 
+interface AdminCredential {
+  username: string;
+  passwordHash: string;
+  updatedAt: string;
+}
+
+interface SchoolSettings {
+  schoolName: string;
+  schoolLat: number;
+  schoolLng: number;
+  radiusMeters: number;
+}
+
+const DEFAULT_SCHOOL_SETTINGS: SchoolSettings = {
+  schoolName: 'SMA Negeri 1 Julok',
+  schoolLat: 5.0046,
+  schoolLng: 97.7052,
+  radiusMeters: 150,
+};
+
 interface StoreData {
   users: StoredUser[];
   attendanceRecords: StoredAttendance[];
@@ -107,11 +127,16 @@ interface StoreData {
   students: StoredStudent[];
   studentAttendances: StoredStudentAttendance[];
   notifications: StoredNotification[];
+  adminCredential?: AdminCredential;
+  schoolSettings?: SchoolSettings;
 }
+
+type TokenRole = 'guru' | 'admin';
 
 interface AuthedRequest extends Request {
   authUid?: string;
   authUsername?: string;
+  authRole?: TokenRole;
 }
 
 let storeLock: Promise<void> = Promise.resolve();
@@ -125,10 +150,40 @@ function createEmptyStore(): StoreData {
     students: [],
     studentAttendances: [],
     notifications: [],
+    schoolSettings: { ...DEFAULT_SCHOOL_SETTINGS },
   };
 }
 
+function normalizeSchoolSettings(
+  input?: Partial<SchoolSettings>
+): SchoolSettings {
+  const schoolName =
+    typeof input?.schoolName === 'string' && input.schoolName.trim()
+      ? input.schoolName.trim().slice(0, 120)
+      : DEFAULT_SCHOOL_SETTINGS.schoolName;
+  const schoolLat =
+    typeof input?.schoolLat === 'number' && Number.isFinite(input.schoolLat)
+      ? Math.max(-90, Math.min(90, input.schoolLat))
+      : DEFAULT_SCHOOL_SETTINGS.schoolLat;
+  const schoolLng =
+    typeof input?.schoolLng === 'number' && Number.isFinite(input.schoolLng)
+      ? Math.max(-180, Math.min(180, input.schoolLng))
+      : DEFAULT_SCHOOL_SETTINGS.schoolLng;
+  const radiusMeters =
+    typeof input?.radiusMeters === 'number' && Number.isFinite(input.radiusMeters)
+      ? Math.max(10, Math.min(50000, Math.round(input.radiusMeters)))
+      : DEFAULT_SCHOOL_SETTINGS.radiusMeters;
+  return { schoolName, schoolLat, schoolLng, radiusMeters };
+}
+
 function normalizeStore(parsed: Partial<StoreData>): StoreData {
+  const adminCredential =
+    parsed.adminCredential &&
+    typeof parsed.adminCredential.username === 'string' &&
+    typeof parsed.adminCredential.passwordHash === 'string'
+      ? parsed.adminCredential
+      : undefined;
+
   return {
     users: Array.isArray(parsed.users) ? parsed.users : [],
     attendanceRecords: Array.isArray(parsed.attendanceRecords)
@@ -144,6 +199,8 @@ function normalizeStore(parsed: Partial<StoreData>): StoreData {
     notifications: Array.isArray(parsed.notifications)
       ? parsed.notifications
       : [],
+    adminCredential,
+    schoolSettings: normalizeSchoolSettings(parsed.schoolSettings),
   };
 }
 
@@ -203,11 +260,26 @@ function verifyPassword(password: string, storedHash: string): boolean {
   return crypto.timingSafeEqual(expectedBuf, actualBuf);
 }
 
-function signSessionToken(uid: string, username: string): string {
+function verifyConstantTimeSecret(candidate: string, expected: string): boolean {
+  const candidateDigest = crypto.createHash('sha256').update(candidate).digest();
+  const expectedDigest = crypto.createHash('sha256').update(expected).digest();
+  return crypto.timingSafeEqual(candidateDigest, expectedDigest);
+}
+
+function getEnvAdminPasscode(): string {
+  return (process.env.ADMIN_PASSCODE || '').trim();
+}
+
+function signSessionToken(
+  uid: string,
+  username: string,
+  role: TokenRole = 'guru'
+): string {
   const payload = Buffer.from(
     JSON.stringify({
       uid,
       username,
+      role,
       exp: Date.now() + SESSION_TTL_MS,
     })
   ).toString('base64url');
@@ -220,7 +292,7 @@ function signSessionToken(uid: string, username: string): string {
 
 function verifySessionToken(
   token: string
-): { uid: string; username: string } | null {
+): { uid: string; username: string; role: TokenRole } | null {
   const parts = token.split('.');
   if (parts.length !== 2) return null;
   const [payload, sig] = parts;
@@ -238,7 +310,7 @@ function verifySessionToken(
   try {
     const decoded = JSON.parse(
       Buffer.from(payload, 'base64url').toString('utf8')
-    ) as { uid?: string; username?: string; exp?: number };
+    ) as { uid?: string; username?: string; role?: string; exp?: number };
     if (
       typeof decoded.uid !== 'string' ||
       typeof decoded.username !== 'string' ||
@@ -247,7 +319,8 @@ function verifySessionToken(
       return null;
     }
     if (decoded.exp <= Date.now()) return null;
-    return { uid: decoded.uid, username: decoded.username };
+    const role: TokenRole = decoded.role === 'admin' ? 'admin' : 'guru';
+    return { uid: decoded.uid, username: decoded.username, role };
   } catch {
     return null;
   }
@@ -290,6 +363,26 @@ function getTimeStr(now = new Date()): string {
   return `${h}:${m}`;
 }
 
+function buildAdminProfile(username: string, schoolSettings: SchoolSettings) {
+  const nowIso = new Date().toISOString();
+  return {
+    uid: 'admin',
+    username,
+    authMode: 'admin' as const,
+    displayName: 'Administrator Sekolah',
+    email: `${username}@sman1julok.sch.id`,
+    phone: '',
+    schoolName: schoolSettings.schoolName,
+    role: 'Admin' as const,
+    biometricEnabled: false,
+    schoolLat: schoolSettings.schoolLat,
+    schoolLng: schoolSettings.schoolLng,
+    radiusMeters: schoolSettings.radiusMeters,
+    createdAt: nowIso,
+    updatedAt: nowIso,
+  };
+}
+
 function requireAuth(req: AuthedRequest, res: Response, next: NextFunction) {
   const authHeader = req.headers.authorization;
   if (!authHeader || !authHeader.startsWith('Bearer ')) {
@@ -302,8 +395,35 @@ function requireAuth(req: AuthedRequest, res: Response, next: NextFunction) {
     res.status(401).json({ error: 'Sesi kedaluwarsa. Silakan masuk kembali.' });
     return;
   }
+  if (verified.role !== 'guru') {
+    res.status(403).json({ error: 'Akses ini khusus akun guru.' });
+    return;
+  }
   req.authUid = verified.uid;
   req.authUsername = verified.username;
+  req.authRole = verified.role;
+  next();
+}
+
+function requireAdmin(req: AuthedRequest, res: Response, next: NextFunction) {
+  const authHeader = req.headers.authorization;
+  if (!authHeader || !authHeader.startsWith('Bearer ')) {
+    res.status(401).json({ error: 'Sesi admin tidak valid. Silakan masuk kembali.' });
+    return;
+  }
+  const token = authHeader.slice('Bearer '.length).trim();
+  const verified = verifySessionToken(token);
+  if (!verified) {
+    res.status(401).json({ error: 'Sesi admin kedaluwarsa. Silakan masuk kembali.' });
+    return;
+  }
+  if (verified.role !== 'admin') {
+    res.status(403).json({ error: 'Akses ditolak. Memerlukan hak akses Admin.' });
+    return;
+  }
+  req.authUid = verified.uid;
+  req.authUsername = verified.username;
+  req.authRole = verified.role;
   next();
 }
 
@@ -355,6 +475,7 @@ export function createApiApp() {
         }
         const nowIso = new Date().toISOString();
         const uid = `usr_${crypto.randomUUID().replace(/-/g, '').slice(0, 20)}`;
+        const settings = normalizeSchoolSettings(store.schoolSettings);
         const user: StoredUser = {
           uid,
           username: rawUsername,
@@ -362,12 +483,12 @@ export function createApiApp() {
           displayName,
           email,
           phone: '',
-          schoolName,
+          schoolName: schoolName || settings.schoolName,
           role: 'Guru',
           biometricEnabled: false,
-          schoolLat: 5.0046,
-          schoolLng: 97.7052,
-          radiusMeters: 150,
+          schoolLat: settings.schoolLat,
+          schoolLng: settings.schoolLng,
+          radiusMeters: settings.radiusMeters,
           createdAt: nowIso,
           updatedAt: nowIso,
         };
@@ -1054,6 +1175,362 @@ export function createApiApp() {
         for (const item of store.notifications) {
           if (item.uid === uid) item.read = true;
         }
+      });
+      res.json({ success: true });
+    }
+  );
+
+  // Admin Auth & Management Routes
+  app.get('/api/admin/status', async (_req: Request, res: Response) => {
+    const envPasscode = getEnvAdminPasscode();
+    const store = await readStore();
+    if (envPasscode) {
+      res.json({
+        configured: true,
+        mode: 'env',
+        adminUsername: store.adminCredential?.username || 'admin',
+      });
+      return;
+    }
+    if (store.adminCredential) {
+      res.json({
+        configured: true,
+        mode: 'claimed',
+        adminUsername: store.adminCredential.username,
+      });
+      return;
+    }
+    res.json({
+      configured: false,
+      mode: 'setup',
+      adminUsername: 'admin',
+    });
+  });
+
+  app.post('/api/admin/setup', async (req: Request, res: Response) => {
+    const envPasscode = getEnvAdminPasscode();
+    if (envPasscode) {
+      res.status(403).json({
+        error:
+          'Mode passcode server (ADMIN_PASSCODE) sedang aktif. Gunakan halaman masuk Admin.',
+      });
+      return;
+    }
+
+    const rawUsername = clampStr(req.body?.username || 'admin', 32).toLowerCase();
+    const password =
+      typeof req.body?.password === 'string' ? req.body.password : '';
+
+    if (!/^[a-z0-9._-]{3,32}$/.test(rawUsername)) {
+      res.status(400).json({
+        error:
+          'Username admin harus 3–32 karakter (huruf kecil, angka, titik, garis bawah, atau tanda hubung).',
+      });
+      return;
+    }
+    if (password.length < 6 || password.length > 128) {
+      res.status(400).json({ error: 'Password admin minimal 6 karakter.' });
+      return;
+    }
+
+    const result = await mutateStore((store) => {
+      if (store.adminCredential) {
+        return { alreadyClaimed: true as const };
+      }
+      const nowIso = new Date().toISOString();
+      store.adminCredential = {
+        username: rawUsername,
+        passwordHash: hashPassword(password),
+        updatedAt: nowIso,
+      };
+      return {
+        alreadyClaimed: false as const,
+        settings: normalizeSchoolSettings(store.schoolSettings),
+      };
+    });
+
+    if (result.alreadyClaimed) {
+      res.status(409).json({
+        error: 'Akun admin sudah diaktifkan sebelumnya. Silakan masuk sebagai Admin.',
+      });
+      return;
+    }
+
+    const token = signSessionToken('admin', rawUsername, 'admin');
+    res.status(201).json({
+      token,
+      profile: buildAdminProfile(rawUsername, result.settings),
+    });
+  });
+
+  app.post('/api/admin/login', async (req: Request, res: Response) => {
+    const rawUsername = clampStr(req.body?.username || 'admin', 32).toLowerCase();
+    const password =
+      typeof req.body?.password === 'string'
+        ? req.body.password
+        : typeof req.body?.passcode === 'string'
+          ? req.body.passcode
+          : '';
+
+    if (!rawUsername || !password) {
+      res
+        .status(400)
+        .json({ error: 'Username dan password/passcode admin wajib diisi.' });
+      return;
+    }
+
+    const envPasscode = getEnvAdminPasscode();
+    const store = await readStore();
+    const settings = normalizeSchoolSettings(store.schoolSettings);
+
+    if (envPasscode) {
+      const expectedUsername = store.adminCredential?.username || 'admin';
+      const usernameMatches =
+        rawUsername === 'admin' || rawUsername === expectedUsername;
+      if (
+        !usernameMatches ||
+        !verifyConstantTimeSecret(password, envPasscode)
+      ) {
+        res.status(401).json({ error: 'Username atau passcode admin salah.' });
+        return;
+      }
+      const token = signSessionToken('admin', rawUsername, 'admin');
+      res.json({
+        token,
+        profile: buildAdminProfile(rawUsername, settings),
+      });
+      return;
+    }
+
+    if (!store.adminCredential) {
+      res.status(409).json({
+        error: 'Akun admin belum diaktifkan. Silakan buat password admin terlebih dahulu.',
+      });
+      return;
+    }
+
+    if (
+      rawUsername !== store.adminCredential.username ||
+      !verifyPassword(password, store.adminCredential.passwordHash)
+    ) {
+      res.status(401).json({ error: 'Username atau password admin tidak sesuai.' });
+      return;
+    }
+
+    const token = signSessionToken('admin', store.adminCredential.username, 'admin');
+    res.json({
+      token,
+      profile: buildAdminProfile(store.adminCredential.username, settings),
+    });
+  });
+
+  app.get(
+    '/api/admin/overview',
+    requireAdmin,
+    async (_req: AuthedRequest, res: Response) => {
+      const store = await readStore();
+      res.json({
+        teachers: store.users
+          .map(sanitizeUser)
+          .sort((a, b) => a.displayName.localeCompare(b.displayName)),
+        attendanceRecords: [...store.attendanceRecords].sort((a, b) =>
+          b.date.localeCompare(a.date)
+        ),
+        schedules: [...store.teachingSchedules].sort((a, b) => {
+          const cmp = b.date.localeCompare(a.date);
+          return cmp !== 0 ? cmp : a.startTime.localeCompare(b.startTime);
+        }),
+        students: [...store.students].sort((a, b) => a.name.localeCompare(b.name)),
+        studentAttendances: [...store.studentAttendances].sort((a, b) => {
+          const cmp = b.date.localeCompare(a.date);
+          return cmp !== 0 ? cmp : b.scanTime.localeCompare(a.scanTime);
+        }),
+        schoolSettings: normalizeSchoolSettings(store.schoolSettings),
+      });
+    }
+  );
+
+  app.post(
+    '/api/admin/teachers',
+    requireAdmin,
+    async (req: AuthedRequest, res: Response) => {
+      const rawUsername = clampStr(req.body?.username, 32).toLowerCase();
+      const password =
+        typeof req.body?.password === 'string' ? req.body.password : '';
+      const displayName = clampStr(req.body?.displayName, 100);
+      const phone = clampStr(req.body?.phone, 30);
+
+      if (!/^[a-z0-9._-]{3,32}$/.test(rawUsername)) {
+        res.status(400).json({
+          error:
+            'Username guru harus 3–32 karakter (huruf kecil, angka, titik, garis bawah, atau tanda hubung).',
+        });
+        return;
+      }
+      if (password.length < 6 || password.length > 128) {
+        res.status(400).json({ error: 'Password awal minimal 6 karakter.' });
+        return;
+      }
+      if (!displayName) {
+        res.status(400).json({ error: 'Nama lengkap guru wajib diisi.' });
+        return;
+      }
+
+      const created = await mutateStore((store) => {
+        if (store.users.some((u) => u.username === rawUsername)) {
+          return null;
+        }
+        const settings = normalizeSchoolSettings(store.schoolSettings);
+        const schoolName =
+          clampStr(req.body?.schoolName, 120) || settings.schoolName;
+        const nowIso = new Date().toISOString();
+        const uid = `usr_${crypto.randomUUID().replace(/-/g, '').slice(0, 20)}`;
+        const user: StoredUser = {
+          uid,
+          username: rawUsername,
+          passwordHash: hashPassword(password),
+          displayName,
+          email: `${rawUsername}@sman1julok.sch.id`,
+          phone,
+          schoolName,
+          role: 'Guru',
+          biometricEnabled: false,
+          schoolLat: settings.schoolLat,
+          schoolLng: settings.schoolLng,
+          radiusMeters: settings.radiusMeters,
+          createdAt: nowIso,
+          updatedAt: nowIso,
+        };
+        store.users.push(user);
+        store.notifications.push({
+          id: `ntf_${crypto.randomUUID().replace(/-/g, '').slice(0, 16)}`,
+          uid,
+          title: 'Akun Guru Dibuat Admin',
+          message: `Akun guru @${rawUsername} telah didaftarkan oleh Administrator.`,
+          type: 'info',
+          read: false,
+          createdAt: nowIso,
+        });
+        return user;
+      });
+
+      if (!created) {
+        res.status(409).json({ error: 'Username tersebut sudah digunakan.' });
+        return;
+      }
+      res.status(201).json({ teacher: sanitizeUser(created) });
+    }
+  );
+
+  app.patch(
+    '/api/admin/teachers/:uid/reset-password',
+    requireAdmin,
+    async (req: AuthedRequest, res: Response) => {
+      const uid = req.params.uid;
+      const newPassword =
+        typeof req.body?.newPassword === 'string' ? req.body.newPassword : '';
+
+      if (newPassword.length < 6 || newPassword.length > 128) {
+        res.status(400).json({ error: 'Password baru minimal 6 karakter.' });
+        return;
+      }
+
+      const found = await mutateStore((store) => {
+        const user = store.users.find((u) => u.uid === uid);
+        if (!user) return false;
+        user.passwordHash = hashPassword(newPassword);
+        user.updatedAt = new Date().toISOString();
+        return true;
+      });
+
+      if (!found) {
+        res.status(404).json({ error: 'Akun guru tidak ditemukan.' });
+        return;
+      }
+      res.json({ success: true });
+    }
+  );
+
+  app.delete(
+    '/api/admin/teachers/:uid',
+    requireAdmin,
+    async (req: AuthedRequest, res: Response) => {
+      const uid = req.params.uid;
+      const removed = await mutateStore((store) => {
+        const exists = store.users.some((u) => u.uid === uid);
+        if (!exists) return false;
+        store.users = store.users.filter((u) => u.uid !== uid);
+        store.attendanceRecords = store.attendanceRecords.filter(
+          (r) => r.uid !== uid
+        );
+        store.teachingSchedules = store.teachingSchedules.filter(
+          (s) => s.uid !== uid
+        );
+        store.students = store.students.filter((s) => s.ownerId !== uid);
+        store.studentAttendances = store.studentAttendances.filter(
+          (s) => s.recordedBy !== uid
+        );
+        store.notifications = store.notifications.filter((n) => n.uid !== uid);
+        return true;
+      });
+
+      if (!removed) {
+        res.status(404).json({ error: 'Akun guru tidak ditemukan.' });
+        return;
+      }
+      res.json({ success: true });
+    }
+  );
+
+  app.patch(
+    '/api/admin/school-settings',
+    requireAdmin,
+    async (req: AuthedRequest, res: Response) => {
+      const updated = await mutateStore((store) => {
+        const current = normalizeSchoolSettings(store.schoolSettings);
+        const next = normalizeSchoolSettings({
+          schoolName:
+            typeof req.body?.schoolName === 'string' && req.body.schoolName.trim()
+              ? req.body.schoolName
+              : current.schoolName,
+          schoolLat:
+            typeof req.body?.schoolLat === 'number'
+              ? req.body.schoolLat
+              : current.schoolLat,
+          schoolLng:
+            typeof req.body?.schoolLng === 'number'
+              ? req.body.schoolLng
+              : current.schoolLng,
+          radiusMeters:
+            typeof req.body?.radiusMeters === 'number'
+              ? req.body.radiusMeters
+              : current.radiusMeters,
+        });
+        store.schoolSettings = next;
+        const nowIso = new Date().toISOString();
+        for (const u of store.users) {
+          u.schoolName = next.schoolName;
+          u.schoolLat = next.schoolLat;
+          u.schoolLng = next.schoolLng;
+          u.radiusMeters = next.radiusMeters;
+          u.updatedAt = nowIso;
+        }
+        return next;
+      });
+
+      res.json({ schoolSettings: updated });
+    }
+  );
+
+  app.delete(
+    '/api/admin/attendance/:id',
+    requireAdmin,
+    async (req: AuthedRequest, res: Response) => {
+      const id = req.params.id;
+      await mutateStore((store) => {
+        store.attendanceRecords = store.attendanceRecords.filter(
+          (r) => r.id !== id
+        );
       });
       res.json({ success: true });
     }

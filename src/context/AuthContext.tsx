@@ -22,16 +22,27 @@ import {
 import { clampStr } from '../lib/dateUtils';
 import type { UserProfile } from '../types';
 
+export interface AdminAuthStatus {
+  configured: boolean;
+  mode: 'env' | 'claimed' | 'setup';
+  adminUsername: string;
+}
+
 interface AuthContextValue {
   user: User | null;
   profile: UserProfile | null;
-  authMode: 'username' | 'google' | null;
+  authMode: 'username' | 'google' | 'admin' | null;
   usernameToken: string | null;
+  adminToken: string | null;
+  adminStatus: AdminAuthStatus | null;
   isAuthenticated: boolean;
   authReady: boolean;
   profileLoading: boolean;
   authError: string | null;
   clearAuthError: () => void;
+  fetchAdminStatus: () => Promise<AdminAuthStatus | null>;
+  setupAdmin: (input: { username: string; password: string }) => Promise<boolean>;
+  signInAsAdmin: (username: string, password: string) => Promise<boolean>;
   signInWithUsername: (username: string, password: string) => Promise<boolean>;
   registerWithUsername: (input: {
     username: string;
@@ -62,6 +73,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [usernameToken, setUsernameToken] = useState<string | null>(null);
+  const [adminToken, setAdminToken] = useState<string | null>(null);
+  const [adminStatus, setAdminStatus] = useState<AdminAuthStatus | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [profileLoading, setProfileLoading] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
@@ -72,8 +85,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setAuthReady(true);
       if (firebaseUser) {
         setUsernameToken(null);
+        setAdminToken(null);
       } else {
-        setProfile((prev) => (prev?.authMode === 'username' ? prev : null));
+        setProfile((prev) =>
+          prev?.authMode === 'username' || prev?.authMode === 'admin'
+            ? prev
+            : null
+        );
         setProfileLoading(false);
       }
     });
@@ -138,6 +156,106 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
+  const fetchAdminStatus = async (): Promise<AdminAuthStatus | null> => {
+    try {
+      const res = await fetch('/api/admin/status');
+      const data = await safeJson<AdminAuthStatus & { error?: string }>(res);
+      if (!res.ok) return null;
+      const status: AdminAuthStatus = {
+        configured: Boolean(data.configured),
+        mode: data.mode || 'setup',
+        adminUsername: data.adminUsername || 'admin',
+      };
+      setAdminStatus(status);
+      return status;
+    } catch {
+      return null;
+    }
+  };
+
+  const setupAdmin = async (input: {
+    username: string;
+    password: string;
+  }): Promise<boolean> => {
+    setAuthError(null);
+    try {
+      const res = await fetch('/api/admin/setup', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(input),
+      });
+      const data = await safeJson<{
+        token?: string;
+        profile?: UserProfile;
+        error?: string;
+      }>(res);
+      if (!res.ok || !data.token || !data.profile) {
+        setAuthError(data.error || 'Gagal mengaktifkan akun admin.');
+        await fetchAdminStatus();
+        return false;
+      }
+      if (user) {
+        await signOut(auth);
+      }
+      setUsernameToken(null);
+      setAdminToken(data.token);
+      setProfile({ ...data.profile, authMode: 'admin', role: 'Admin' });
+      setAdminStatus({
+        configured: true,
+        mode: 'claimed',
+        adminUsername: data.profile.username || input.username,
+      });
+      return true;
+    } catch (err) {
+      setAuthError(
+        err instanceof Error
+          ? err.message
+          : 'Tidak dapat terhubung ke server admin.'
+      );
+      return false;
+    }
+  };
+
+  const signInAsAdmin = async (
+    username: string,
+    password: string
+  ): Promise<boolean> => {
+    setAuthError(null);
+    try {
+      const res = await fetch('/api/admin/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username, password }),
+      });
+      const data = await safeJson<{
+        token?: string;
+        profile?: UserProfile;
+        error?: string;
+      }>(res);
+      if (!res.ok || !data.token || !data.profile) {
+        setAuthError(data.error || 'Gagal masuk ke dashboard admin.');
+        if (res.status === 409) {
+          await fetchAdminStatus();
+        }
+        return false;
+      }
+      if (user) {
+        await signOut(auth);
+      }
+      setUsernameToken(null);
+      setAdminToken(data.token);
+      setProfile({ ...data.profile, authMode: 'admin', role: 'Admin' });
+      return true;
+    } catch (err) {
+      setAuthError(
+        err instanceof Error
+          ? err.message
+          : 'Tidak dapat terhubung ke server admin.'
+      );
+      return false;
+    }
+  };
+
   const signInWithUsername = async (
     username: string,
     password: string
@@ -161,6 +279,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (user) {
         await signOut(auth);
       }
+      setAdminToken(null);
       setUsernameToken(data.token);
       setProfile({ ...data.profile, authMode: 'username' });
       return true;
@@ -199,6 +318,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (user) {
         await signOut(auth);
       }
+      setAdminToken(null);
       setUsernameToken(data.token);
       setProfile({ ...data.profile, authMode: 'username' });
       return true;
@@ -237,6 +357,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setAuthError(null);
     try {
       setUsernameToken(null);
+      setAdminToken(null);
       await signInWithPopup(auth, googleProvider);
     } catch (err) {
       const msg =
@@ -249,6 +370,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const signOutUser = async () => {
     setUsernameToken(null);
+    setAdminToken(null);
     setProfile(null);
     if (user) {
       await signOut(auth);
@@ -317,14 +439,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
-  const authMode: 'username' | 'google' | null = usernameToken
-    ? 'username'
-    : user
-      ? 'google'
-      : null;
+  const authMode: 'username' | 'google' | 'admin' | null = adminToken
+    ? 'admin'
+    : usernameToken
+      ? 'username'
+      : user
+        ? 'google'
+        : null;
 
   const isAuthenticated = Boolean(
-    user || (usernameToken && profile?.authMode === 'username')
+    user ||
+      (usernameToken && profile?.authMode === 'username') ||
+      (adminToken && profile?.authMode === 'admin')
   );
 
   return (
@@ -334,11 +460,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         profile,
         authMode,
         usernameToken,
+        adminToken,
+        adminStatus,
         isAuthenticated,
         authReady,
         profileLoading,
         authError,
         clearAuthError: () => setAuthError(null),
+        fetchAdminStatus,
+        setupAdmin,
+        signInAsAdmin,
         signInWithUsername,
         registerWithUsername,
         changePassword,

@@ -5,18 +5,32 @@ export type AppRoute = 'home' | 'riwayat' | 'mengajar' | 'qr-siswa' | 'profil';
 export interface UserProfile {
   uid: string;
   username?: string;
-  authMode?: 'username' | 'google';
+  authMode?: 'username' | 'google' | 'admin';
   displayName: string;
   email: string;
   phone: string;
   schoolName: string;
-  role: 'Guru';
+  role: 'Guru' | 'Admin';
   biometricEnabled: boolean;
   schoolLat: number;
   schoolLng: number;
   radiusMeters: number;
   createdAt: Timestamp | string;
   updatedAt: Timestamp | string;
+}
+
+export interface AdminOverviewData {
+  teachers: UserProfile[];
+  attendanceRecords: AttendanceRecord[];
+  schedules: TeachingSchedule[];
+  students: Student[];
+  studentAttendances: StudentAttendance[];
+  schoolSettings: {
+    schoolName: string;
+    schoolLat: number;
+    schoolLng: number;
+    radiusMeters: number;
+  };
 }
 
 export type AttendanceStatus = 'Hadir' | 'Izin' | 'Sakit';

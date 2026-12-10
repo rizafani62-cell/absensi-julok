@@ -9,36 +9,15 @@ import { MengajarView } from './components/MengajarView';
 import { QrSiswaView } from './components/QrSiswaView';
 import { ProfilView } from './components/ProfilView';
 import { NotificationsSheet } from './components/NotificationsSheet';
+import { AdminDashboard } from './components/AdminDashboard';
 import { useAttendanceData } from './hooks/useAttendanceData';
 import type { AppRoute } from './types';
 
-function MainApp() {
-  const {
-    user,
-    profile,
-    isAuthenticated,
-    authReady,
-    profileLoading,
-    signOutUser,
-    updateProfileFields,
-    changePassword,
-  } = useAuth();
+function TeacherWorkspace() {
+  const { profile, signOutUser, updateProfileFields, changePassword } = useAuth();
   const data = useAttendanceData();
   const [route, setRoute] = useState<AppRoute>('home');
   const [notifOpen, setNotifOpen] = useState(false);
-
-  if (!authReady || (user && profileLoading && !profile)) {
-    return (
-      <div className="min-h-screen bg-[#1E46B8] flex flex-col items-center justify-center text-white gap-3">
-        <div className="w-10 h-10 rounded-full border-3 border-white/30 border-t-white animate-spin" />
-        <p className="text-sm font-semibold tracking-wide">Memuat Absensi SMAN 1 Julok...</p>
-      </div>
-    );
-  }
-
-  if (!isAuthenticated) {
-    return <LoginScreen />;
-  }
 
   const unreadCount = data.notifications.filter((n) => !n.read).length;
   const todaySchedules = data.schedules.filter((s) => s.date === data.todayDate);
@@ -137,6 +116,44 @@ function MainApp() {
       />
     </div>
   );
+}
+
+function MainApp() {
+  const {
+    user,
+    profile,
+    authMode,
+    adminToken,
+    isAuthenticated,
+    authReady,
+    profileLoading,
+    signOutUser,
+  } = useAuth();
+
+  if (!authReady || (user && profileLoading && !profile)) {
+    return (
+      <div className="min-h-screen bg-[#1E46B8] flex flex-col items-center justify-center text-white gap-3">
+        <div className="w-10 h-10 rounded-full border-3 border-white/30 border-t-white animate-spin" />
+        <p className="text-sm font-semibold tracking-wide">Memuat Absensi SMAN 1 Julok...</p>
+      </div>
+    );
+  }
+
+  if (!isAuthenticated) {
+    return <LoginScreen />;
+  }
+
+  if (authMode === 'admin' && adminToken) {
+    return (
+      <AdminDashboard
+        adminToken={adminToken}
+        profile={profile}
+        onSignOut={signOutUser}
+      />
+    );
+  }
+
+  return <TeacherWorkspace />;
 }
 
 export default function App() {
