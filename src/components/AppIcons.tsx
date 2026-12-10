@@ -147,6 +147,48 @@ export function MenuMengajarIcon() {
   );
 }
 
+export function MenuDataMuridIcon() {
+  return (
+    <svg width="46" height="46" viewBox="0 0 48 48" fill="none" aria-hidden="true">
+      {/* Student list card behind */}
+      <rect x="22" y="7" width="19" height="21" rx="3.5" fill="#EFF6FF" stroke="#1D4ED8" strokeWidth="2" />
+      <circle cx="27" cy="13.5" r="2" fill="#3B82F6" />
+      <path d="M31 13.5H37.5M26 18.5H37.5M26 22.5H35" stroke="#60A5FA" strokeWidth="2" strokeLinecap="round" />
+      {/* Left student */}
+      <circle cx="13.5" cy="21" r="3.6" fill="#FDBA74" stroke="#1E3A8A" strokeWidth="1.6" />
+      <path d="M10.5 19.5C11.5 17.3 15.5 17.3 16.5 19.5" stroke="#1E3A8A" strokeWidth="2" strokeLinecap="round" />
+      <path d="M8 34C8 29.2 10.4 26.8 13.5 26.8C16.6 26.8 19 29.2 19 34V37H8V34Z" fill="#2563EB" stroke="white" strokeWidth="1.2" />
+      {/* Right hijab student */}
+      <circle cx="34.5" cy="21.5" r="3.6" fill="#FDBA74" stroke="#1E3A8A" strokeWidth="1.6" />
+      <path d="M30.4 23C30.4 18.5 38.6 18.5 38.6 23V27.5H30.4V23Z" stroke="#60A5FA" strokeWidth="2" fill="none" />
+      <path d="M29 34.5C29 29.8 31.4 27.3 34.5 27.3C37.6 27.3 40 29.8 40 34.5V37H29V34.5Z" fill="#3B82F6" stroke="white" strokeWidth="1.2" />
+      {/* Center student */}
+      <circle cx="24" cy="18.5" r="4.2" fill="#FDBA74" stroke="#1E3A8A" strokeWidth="1.7" />
+      <path d="M20.4 16.6C21.6 14 26.4 14 27.6 16.6" stroke="#1E3A8A" strokeWidth="2.2" strokeLinecap="round" />
+      <path d="M17.2 35C17.2 29.4 20.1 26.2 24 26.2C27.9 26.2 30.8 29.4 30.8 35V39.5H17.2V35Z" fill="#1D4ED8" stroke="white" strokeWidth="1.5" />
+      <path d="M22.2 27.5L24 31.5L25.8 27.5" fill="white" />
+    </svg>
+  );
+}
+
+export function MenuRiwayatKelasIcon() {
+  return (
+    <svg width="46" height="46" viewBox="0 0 48 48" fill="none" aria-hidden="true">
+      {/* Classroom whiteboard */}
+      <rect x="9" y="8" width="27" height="17" rx="3.2" fill="#E0F2FE" stroke="#1D4ED8" strokeWidth="2.3" />
+      <path d="M14 14H31M14 18.5H26" stroke="#60A5FA" strokeWidth="2.2" strokeLinecap="round" />
+      {/* Desk & chairs */}
+      <rect x="10" y="29" width="18" height="3.5" rx="1.5" fill="#1D4ED8" />
+      <path d="M13 32.5V39M25 32.5V39" stroke="#1D4ED8" strokeWidth="2.4" strokeLinecap="round" />
+      <path d="M16 25.5H22" stroke="#3B82F6" strokeWidth="2.4" strokeLinecap="round" />
+      {/* Clock badge */}
+      <circle cx="34.5" cy="33.5" r="8.2" fill="white" stroke="#1D4ED8" strokeWidth="2.4" />
+      <circle cx="34.5" cy="33.5" r="5.6" fill="#DBEAFE" />
+      <path d="M34.5 30.2V33.7L37.1 35.3" stroke="#1D4ED8" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
 export function MenuQrSiswaIcon() {
   return (
     <svg width="46" height="46" viewBox="0 0 48 48" fill="none" aria-hidden="true">

@@ -118,7 +118,7 @@ export function MengajarView({
         onOpenNotifications={onOpenNotifications}
       />
 
-      <div className="px-4 lg:px-8 -mt-14 lg:mt-6 max-w-4xl mx-auto space-y-4">
+      <div className="px-4 lg:px-8 mt-3 lg:mt-6 max-w-4xl mx-auto space-y-4">
         {/* Top Summary Card (matches Screenshot 3) */}
         <section className="bg-white rounded-[22px] p-5 shadow-[0_6px_24px_rgba(15,23,42,0.06)]">
           <div className="flex items-start justify-between gap-3">

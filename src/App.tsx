@@ -10,6 +10,8 @@ import { QrSiswaView } from './components/QrSiswaView';
 import { ProfilView } from './components/ProfilView';
 import { NotificationsSheet } from './components/NotificationsSheet';
 import { AdminDashboard } from './components/AdminDashboard';
+import { DataMuridView } from './components/DataMuridView';
+import { RiwayatKelasView } from './components/RiwayatKelasView';
 import { useAttendanceData } from './hooks/useAttendanceData';
 import type { AppRoute } from './types';
 
@@ -78,6 +80,32 @@ function TeacherWorkspace() {
             onStartSchedule={data.startSchedule}
             onFinishSchedule={data.finishSchedule}
             onDeleteSchedule={data.deleteSchedule}
+          />
+        )}
+
+        {route === 'data-murid' && (
+          <DataMuridView
+            todayDate={data.todayDate}
+            students={data.students}
+            studentAttendances={data.studentAttendances}
+            unreadCount={unreadCount}
+            onBack={() => setRoute('home')}
+            onOpenNotifications={() => setNotifOpen(true)}
+            onAddStudent={data.addStudent}
+            onSeedStudents={data.seedSampleStudents}
+            onOpenQrScanner={() => setRoute('qr-siswa')}
+          />
+        )}
+
+        {route === 'riwayat-kelas' && (
+          <RiwayatKelasView
+            schedules={data.schedules}
+            studentAttendances={data.studentAttendances}
+            unreadCount={unreadCount}
+            onBack={() => setRoute('home')}
+            onOpenNotifications={() => setNotifOpen(true)}
+            onRefresh={data.refreshData}
+            onNavigateMengajar={() => setRoute('mengajar')}
           />
         )}
 

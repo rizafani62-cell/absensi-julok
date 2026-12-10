@@ -1,6 +1,13 @@
 import type { Timestamp } from 'firebase/firestore';
 
-export type AppRoute = 'home' | 'riwayat' | 'mengajar' | 'qr-siswa' | 'profil';
+export type AppRoute =
+  | 'home'
+  | 'riwayat'
+  | 'mengajar'
+  | 'data-murid'
+  | 'riwayat-kelas'
+  | 'qr-siswa'
+  | 'profil';
 
 export interface UserProfile {
   uid: string;

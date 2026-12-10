@@ -17,10 +17,12 @@ import type {
 import {
   CheckInDoorIcon,
   CheckOutDoorIcon,
+  MenuDataMuridIcon,
   MenuMengajarIcon,
   MenuProfilIcon,
   MenuQrSiswaIcon,
   MenuRiwayatIcon,
+  MenuRiwayatKelasIcon,
 } from './AppIcons';
 import { getInitials, haversineDistanceMeters } from '../lib/dateUtils';
 import { MobileHeader } from './MobileHeader';
@@ -164,6 +166,8 @@ export function HomeView({
   }> = [
     { id: 'riwayat', label: 'Riwayat', icon: <MenuRiwayatIcon /> },
     { id: 'mengajar', label: 'Mengajar', icon: <MenuMengajarIcon /> },
+    { id: 'data-murid', label: 'Data Murid', icon: <MenuDataMuridIcon /> },
+    { id: 'riwayat-kelas', label: 'Riwayat Kelas', icon: <MenuRiwayatKelasIcon /> },
     { id: 'qr-siswa', label: 'QR Siswa', icon: <MenuQrSiswaIcon /> },
     { id: 'profil', label: 'Profil', icon: <MenuProfilIcon /> },
   ];
@@ -176,7 +180,7 @@ export function HomeView({
       />
 
       {/* Desktop Top Strip */}
-      <div className="hidden lg:flex items-center justify-between px-8 pt-8 pb-4 max-w-6xl mx-auto">
+      <div className="hidden lg:flex items-center justify-between px-8 pt-5 pb-3 max-w-6xl mx-auto">
         <div>
           <h1 className="text-2xl font-bold text-slate-900">Beranda Presensi</h1>
           <p className="text-sm text-slate-500 mt-0.5">{schoolName}</p>
@@ -197,7 +201,7 @@ export function HomeView({
         </button>
       </div>
 
-      <div className="px-4 lg:px-8 -mt-14 lg:mt-2 max-w-6xl mx-auto">
+      <div className="px-4 lg:px-8 mt-3 lg:mt-2 max-w-6xl mx-auto">
         {feedback && (
           <div className="mb-4 px-4 py-3 rounded-2xl bg-emerald-50 border border-emerald-200 text-xs font-semibold text-emerald-800 flex items-center justify-between">
             <span>{feedback}</span>
@@ -213,16 +217,19 @@ export function HomeView({
         )}
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          {/* Primary Column (matches Screenshot 1 on mobile) */}
+          {/* Primary Column (matches reference screenshot on mobile) */}
           <div className="lg:col-span-7 space-y-6">
             {/* Floating User & Check-in/Check-out Card */}
             <section className="bg-white rounded-[22px] p-5 shadow-[0_6px_24px_rgba(15,23,42,0.06)]">
               <div className="flex items-center gap-4">
-                <div className="w-16 h-16 rounded-2xl bg-[#1E46B8] text-white font-bold text-xl flex items-center justify-center shrink-0">
+                <div
+                  aria-label={`Singkatan nama ${initials}`}
+                  className="w-16 h-16 rounded-2xl bg-[#1E46B8] text-white font-bold text-xl uppercase tracking-wide flex items-center justify-center shrink-0 select-none"
+                >
                   {initials}
                 </div>
-                <div className="min-w-0">
-                  <h2 className="text-[19px] font-bold text-slate-900 truncate">
+                <div className="min-w-0 flex-1">
+                  <h2 className="text-[18px] sm:text-[19px] font-bold text-slate-900 leading-snug break-words">
                     {displayName}
                   </h2>
                   <p className="text-sm text-slate-500 mt-0.5 truncate">
@@ -261,7 +268,7 @@ export function HomeView({
               </div>
             </section>
 
-            {/* MENU 4-Tile Grid */}
+            {/* MENU 4-Column Grid (6 tiles: 4 top + 2 bottom-left) */}
             <section aria-labelledby="menu-heading">
               <h3
                 id="menu-heading"
@@ -270,7 +277,7 @@ export function HomeView({
                 MENU
               </h3>
 
-              <div className="grid grid-cols-4 gap-3 sm:gap-4">
+              <div className="grid grid-cols-4 gap-x-3 gap-y-5 sm:gap-5">
                 {menuItems.map((item) => (
                   <button
                     key={item.id}
@@ -278,10 +285,10 @@ export function HomeView({
                     onClick={() => onNavigate(item.id)}
                     className="group flex flex-col items-center gap-2 focus:outline-none cursor-pointer"
                   >
-                    <div className="w-full aspect-square max-w-[82px] bg-white rounded-2xl shadow-[0_4px_16px_rgba(15,23,42,0.05)] group-hover:shadow-[0_8px_20px_rgba(30,70,184,0.12)] group-active:scale-95 transition-all flex items-center justify-center p-2">
+                    <div className="w-full aspect-square max-w-[78px] bg-white rounded-2xl shadow-[0_4px_16px_rgba(15,23,42,0.05)] group-hover:shadow-[0_8px_20px_rgba(30,70,184,0.12)] group-active:scale-95 transition-all flex items-center justify-center p-2">
                       {item.icon}
                     </div>
-                    <span className="text-xs font-bold text-slate-800 whitespace-nowrap">
+                    <span className="text-[11.5px] sm:text-xs font-bold text-slate-800 text-center leading-tight">
                       {item.label}
                     </span>
                   </button>

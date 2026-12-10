@@ -16,7 +16,7 @@ export function MobileHeader({
   onOpenNotifications,
 }: MobileHeaderProps) {
   return (
-    <header className="lg:hidden bg-[#1E46B8] text-white pt-4 pb-20 px-4 rounded-b-[28px] relative">
+    <header className="lg:hidden bg-[#1E46B8] text-white pt-2.5 pb-3 px-4 rounded-b-[18px] relative shadow-xs">
       <div className="flex items-center justify-between min-h-[44px]">
         {showBack ? (
           <button

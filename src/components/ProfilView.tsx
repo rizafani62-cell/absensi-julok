@@ -92,7 +92,7 @@ export function ProfilView({
         onOpenNotifications={onOpenNotifications}
       />
 
-      <div className="px-4 lg:px-8 -mt-14 lg:mt-6 max-w-2xl mx-auto space-y-6">
+      <div className="px-4 lg:px-8 mt-3 lg:mt-6 max-w-2xl mx-auto space-y-6">
         {/* Top Profile Card (matches Screenshot 5) */}
         <section className="bg-white rounded-[22px] p-5 shadow-[0_6px_24px_rgba(15,23,42,0.06)] flex items-center gap-4">
           <div className="relative shrink-0">

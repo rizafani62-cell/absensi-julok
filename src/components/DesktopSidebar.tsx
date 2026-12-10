@@ -1,12 +1,14 @@
 import React from 'react';
 import {
   Bell,
+  BookOpenCheck,
   CalendarDays,
   GraduationCap,
   Home,
   LogOut,
   QrCode,
   User,
+  Users,
 } from 'lucide-react';
 import type { AppRoute, UserProfile } from '../types';
 import { SmanJulokLogo } from './AppIcons';
@@ -23,10 +25,12 @@ interface DesktopSidebarProps {
 
 const NAV_ITEMS: Array<{ id: AppRoute; label: string; icon: React.FC<{ className?: string }> }> = [
   { id: 'home', label: 'Beranda', icon: Home },
-  { id: 'riwayat', label: 'Riwayat Presensi', icon: CalendarDays },
-  { id: 'mengajar', label: 'Jadwal Mengajar', icon: GraduationCap },
-  { id: 'qr-siswa', label: 'Scan QR Siswa', icon: QrCode },
-  { id: 'profil', label: 'Profil Saya', icon: User },
+  { id: 'riwayat', label: 'Riwayat', icon: CalendarDays },
+  { id: 'mengajar', label: 'Mengajar', icon: GraduationCap },
+  { id: 'data-murid', label: 'Data Murid', icon: Users },
+  { id: 'riwayat-kelas', label: 'Riwayat Kelas', icon: BookOpenCheck },
+  { id: 'qr-siswa', label: 'QR Siswa', icon: QrCode },
+  { id: 'profil', label: 'Profil', icon: User },
 ];
 
 export function DesktopSidebar({
@@ -63,12 +67,17 @@ export function DesktopSidebar({
 
         {/* User summary */}
         <div className="bg-white/10 rounded-2xl p-3.5 flex items-center gap-3">
-          <div className="w-11 h-11 rounded-xl bg-white text-[#1E46B8] font-bold text-sm flex items-center justify-center shrink-0">
+          <div
+            aria-label={`Singkatan nama ${initials}`}
+            className="w-11 h-11 rounded-xl bg-white text-[#1E46B8] font-bold text-sm uppercase tracking-wide flex items-center justify-center shrink-0 select-none"
+          >
             {initials}
           </div>
-          <div className="min-w-0">
-            <p className="text-sm font-bold text-white truncate">{displayName}</p>
-            <p className="text-xs text-blue-100 truncate">{schoolName}</p>
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-bold text-white leading-snug break-words">
+              {displayName}
+            </p>
+            <p className="text-xs text-blue-100 truncate mt-0.5">{schoolName}</p>
           </div>
         </div>
 

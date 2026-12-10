@@ -111,23 +111,15 @@ export function LoginScreen() {
 
   return (
     <div className="min-h-screen bg-[#F4F7FC] flex flex-col">
-      {/* Curved Royal Blue Hero Header */}
-      <div className="bg-[#1E46B8] text-white pt-10 pb-24 px-6 rounded-b-[36px] shadow-md">
+      {/* Compact Royal Blue Header */}
+      <div className="bg-[#1E46B8] text-white py-4 px-6 rounded-b-[22px] shadow-sm">
         <div className="max-w-md mx-auto flex flex-col items-center text-center">
           <SmanJulokLogo />
-          <h1 className="mt-5 text-2xl font-bold tracking-tight text-balance">
-            Presensi Guru &amp; Siswa Terpadu
-          </h1>
-          <p className="mt-2 text-sm text-blue-100 max-w-xs leading-relaxed">
-            {mode === 'admin'
-              ? 'Portal administrator untuk memantau rekap presensi, mengelola akun guru, dan mengatur radius sekolah.'
-              : 'Masuk dengan akun guru Anda untuk presensi radius sekolah, jadwal mengajar, dan scan QR siswa.'}
-          </p>
         </div>
       </div>
 
       {/* Login / Register / Admin Card */}
-      <div className="flex-1 px-5 -mt-14 pb-10">
+      <div className="flex-1 px-5 mt-5 pb-10">
         <div className="max-w-md mx-auto bg-white rounded-3xl p-6 shadow-[0_8px_30px_rgba(15,23,42,0.08)] border border-slate-100 space-y-5">
           {/* Segmented Tabs */}
           <div className="grid grid-cols-3 gap-1 p-1 bg-slate-100 rounded-2xl">
